@@ -15,6 +15,7 @@ import { generateText } from "@/lib/gemini";
 import { SYSTEM_PROMPT, TITLE_PROMPT } from "@/lib/prompts";
 import { getWeatherForecast } from "@/lib/weather";
 import { getExchangeRate } from "@/lib/exchange";
+import {chaos} from "@/lib/chaos"
 
 const google = createGoogleGenerativeAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -104,7 +105,8 @@ export async function POST(req: Request) {
     }),
     execute: async ({ city, date }) => {
       const start = Date.now();
-      const result = await getWeatherForecast(city, date);
+      const failure = await chaos("getWeather")
+      const result = failure ?? await getWeatherForecast(city, date);
       collectedCalls.push({
         toolName: "getWeather",
         input: { city, date },
@@ -127,7 +129,8 @@ export async function POST(req: Request) {
     }),
     execute: async ({ from, to, amount }) => {
       const start = Date.now();
-      const result = await getExchangeRate(from, to, amount);
+      const failure = await chaos("getExchange")
+      const result = failure ?? await getExchangeRate(from, to, amount);
       collectedCalls.push({
         toolName: "getExchange",
         input: { from, to, amount },
