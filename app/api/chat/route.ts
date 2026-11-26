@@ -15,7 +15,8 @@ import { generateText } from "@/lib/gemini";
 import { SYSTEM_PROMPT, TITLE_PROMPT } from "@/lib/prompts";
 import { getWeatherForecast } from "@/lib/weather";
 import { getExchangeRate } from "@/lib/exchange";
-import {chaos} from "@/lib/chaos"
+import { chaos } from "@/lib/chaos"
+import { withTimeout } from "@/lib/resilience"
 
 const google = createGoogleGenerativeAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -73,6 +74,30 @@ export async function POST(req: Request) {
 
   const collectedCalls: { toolName: string; input: unknown; output: unknown; durationMs: number }[] = [];
 
+  const TOOL_TIMEOUT_MS = 5000;
+
+  async function runTool(toolName: string, input: unknown, fn: () => Promise<unknown>) {
+    const start = Date.now();
+    let result: unknown;
+
+    try {
+      const call = async () => (await chaos(toolName)) ?? (await fn());
+      result = await withTimeout(call(), TOOL_TIMEOUT_MS);
+    } catch (err) {
+      console.error(`Tool ${toolName} failed:`, err);
+      result = { error: "Service is temporarily unavailable" };
+    }
+
+    collectedCalls.push({
+      toolName,
+      input,
+      output: result,
+      durationMs: Date.now() - start,
+    });
+
+    return result;
+  }
+
   const getWeather = tool({
     description: `
   Get the weather forecast for the next 7 days information for cities and locations in Armenia.
@@ -104,16 +129,7 @@ export async function POST(req: Request) {
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("The date of the forecast in YYYY-MM-DD format")
     }),
     execute: async ({ city, date }) => {
-      const start = Date.now();
-      const failure = await chaos("getWeather")
-      const result = failure ?? await getWeatherForecast(city, date);
-      collectedCalls.push({
-        toolName: "getWeather",
-        input: { city, date },
-        output: result,
-        durationMs: Date.now() - start
-      })
-      return result;
+      return await runTool("getWeather", { city, date }, () => getWeatherForecast(city, date))
     },
   });
 
@@ -128,16 +144,7 @@ export async function POST(req: Request) {
       amount: z.number().positive().default(1).describe("The amount to convert")
     }),
     execute: async ({ from, to, amount }) => {
-      const start = Date.now();
-      const failure = await chaos("getExchange")
-      const result = failure ?? await getExchangeRate(from, to, amount);
-      collectedCalls.push({
-        toolName: "getExchange",
-        input: { from, to, amount },
-        output: result,
-        durationMs: Date.now() - start
-      })
-      return result;
+      return await runTool("getExchange", { from, to, amount }, () => getExchangeRate(from, to, amount))
     }
   })
 
