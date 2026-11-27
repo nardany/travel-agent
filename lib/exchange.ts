@@ -1,4 +1,5 @@
 import { fetchJson } from "./fetchJson";
+import { withRetry } from "./withRetry";
 
 interface ExchangeResponse {
   result: "success" | "error";
@@ -22,9 +23,10 @@ export async function getExchangeRate(
   to: string,
   amount: number
 ): Promise<ExchangeResult> {
-  const currency = await fetchJson<ExchangeResponse>(
-    `https://open.er-api.com/v6/latest/${encodeURIComponent(from)}`
-  )
+  const currencyUrl = `https://open.er-api.com/v6/latest/${encodeURIComponent(from)}`
+  const currency = await withRetry(() =>
+    fetchJson<ExchangeResponse>( currencyUrl )
+  );
   if(currency.error){
     return { error : "Exchange rate service is unavailable" };
   }

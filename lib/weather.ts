@@ -1,4 +1,5 @@
 import { fetchJson } from "./fetchJson";
+import { withRetry } from "./withRetry";
 
 interface GeocodingResponse {
   results?: { name: string; latitude: number; longitude: number }[];
@@ -25,9 +26,11 @@ const WEATHER_CODES: Record<number, string> = {
 };
 
 export async function getWeatherForecast(city: string, date: string) {
-  const geo = await fetchJson<GeocodingResponse>(
-    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&countryCode=AM`
+  const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&countryCode=AM`
+  const geo = await withRetry(() =>
+    fetchJson<GeocodingResponse>( geoUrl )
   );
+
   if (geo.error) {
     return { error: "Weather service is unavailable" };
   }
@@ -36,9 +39,11 @@ export async function getWeatherForecast(city: string, date: string) {
     return { error: `City "${city}" was not found in Armenia` };
   }
 
-  const forecast = await fetchJson<ForecastResponse>(
-    `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia/Yerevan&forecast_days=7`
+  const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia/Yerevan&forecast_days=7`;
+  const forecast = await withRetry(() =>
+    fetchJson<ForecastResponse>( forecastUrl )
   );
+
   if (forecast.error) {
     return { error: "Weather service is unavailable" };
   }
